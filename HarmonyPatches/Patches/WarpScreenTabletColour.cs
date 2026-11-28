@@ -9,8 +9,11 @@ internal sealed class WarpScreenTabletColour : MonoBehaviour
 {
     private readonly Dictionary<string, Color> originals = new();
     private Material material;
+    private Vector4 originalStrength;
+    private bool strengthCaptured;
+    private const string StrengthProperty = "_ColorStrength";
 
-    internal bool Active => material != null && originals.Count > 0;
+    internal bool Active => material != null && (originals.Count > 0 || strengthCaptured);
 
     internal void Apply(Material target, string tablet)
     {
@@ -33,6 +36,18 @@ internal sealed class WarpScreenTabletColour : MonoBehaviour
                 material.SetColor(property, tinted);
                 Plugin.LogDebug("Warp screen colour " + property + ": " + original + " -> " + tinted);
             }
+            else if (type == ShaderPropertyType.Vector && property == StrengthProperty)
+            {
+                // The circuitry and electrical layers use this HDR RGB multiplier.
+                originalStrength = material.GetVector(property);
+                strengthCaptured = true;
+                var tinted = PortalTabletColour.Tint(
+                    new Color(originalStrength.x, originalStrength.y, originalStrength.z, originalStrength.w),
+                    hue, white);
+                var strength = new Vector4(tinted.r, tinted.g, tinted.b, originalStrength.w);
+                material.SetVector(property, strength);
+                Plugin.LogDebug("Warp screen vector " + property + ": " + originalStrength + " -> " + strength);
+            }
             else if (type == ShaderPropertyType.Texture)
             {
                 var texture = material.GetTexture(property);
@@ -45,8 +60,13 @@ internal sealed class WarpScreenTabletColour : MonoBehaviour
     internal void Restore()
     {
         if (material != null)
+        {
             foreach (var entry in originals)
                 material.SetColor(entry.Key, entry.Value);
+            if (strengthCaptured)
+                material.SetVector(StrengthProperty, originalStrength);
+        }
+        strengthCaptured = false;
         originals.Clear();
         material = null;
     }
