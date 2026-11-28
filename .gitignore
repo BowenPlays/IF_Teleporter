@@ -1,0 +1,22 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+*.dll
+*.pdb
+*.exe
+*.nupkg
+*.snupkg
+
+# IDE and local files
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.DotSettings.user
+*.log
+*.tmp
+*.cache
+*.bak
+.DS_Store
+Thumbs.db
