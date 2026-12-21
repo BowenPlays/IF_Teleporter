@@ -59,16 +59,18 @@ internal static class TeleporterEnvironmentTransitionPatch
     {
         var player = Player.main;
         if (CustomPortal.Root(portal) == null) return;
-        Plugin.LogDebug("[WarpTrace] relocation hook entered, target=" + (teleportObject != null ? teleportObject.name : "null"));
+        if (Plugin.DiagnosticsEnabled) Plugin.LogDebug("[WarpTrace] relocation hook entered, target=" + (teleportObject != null ? teleportObject.name : "null"));
         if (player == null || teleportObject != player.gameObject)
         {
             Plugin.LogDebug("[WarpTrace] skipped: target is not Player.main.gameObject");
             return;
         }
         WarpEnvironmentTrace.Begin(player);
+        long timing = Plugin.ProfileStart();
         DetachSourceMoonpool(player);
         bool result = player.SetPrecursorOutOfWater(false);
-        Plugin.LogDebug("[WarpTrace] native reset returned " + result + "; " + WarpEnvironmentTrace.State(player));
+        Plugin.ProfileEnd("Portal environment reset", timing);
+        if (Plugin.DiagnosticsEnabled) Plugin.LogDebug("[WarpTrace] native reset returned " + result + "; " + WarpEnvironmentTrace.State(player));
     }
     // Teleporting bypasses the source moonpool's normal trigger-exit cleanup.
     // Release only this player's tracked moonpool, before the destination is entered.
@@ -81,7 +83,7 @@ internal static class TeleporterEnvironmentTransitionPatch
             if (moonpool == null || trackedPlayer.GetValue(moonpool) as Player != player) continue;
             trackedPlayer.SetValue(moonpool, null);
             detached = true;
-            WarpEnvironmentTrace.Log("detached source moonpool " + moonpool.name + " at " + moonpool.transform.position);
+            if (WarpEnvironmentTrace.Active) WarpEnvironmentTrace.Log("detached source moonpool " + moonpool.name + " at " + moonpool.transform.position);
         }
 
         if (detached)
@@ -94,9 +96,10 @@ internal static class WarpEnvironmentTrace
     private static Player trackedPlayer;
     private static float until;
     private static int remaining;
-    internal static bool Active => trackedPlayer != null && Time.realtimeSinceStartup <= until && remaining > 0;
+    internal static bool Active => Plugin.DiagnosticsEnabled && trackedPlayer != null && Time.realtimeSinceStartup <= until && remaining > 0;
     internal static void Begin(Player player)
     {
+        if (!Plugin.DiagnosticsEnabled) return;
         trackedPlayer = player;
         until = Time.realtimeSinceStartup + 60f;
         remaining = 32;

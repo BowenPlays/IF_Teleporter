@@ -5,13 +5,33 @@ using System.IO;
 using System.Reflection;
 using System.Linq;
 using IF_Teleporter.Buildables;
+using Nautilus.Handlers;
+using Nautilus.Json;
+using Nautilus.Options.Attributes;
 
 namespace IF_Teleporter;
+
+[Menu("IF Teleporter")]
+public sealed class TelemetryOptions : ConfigFile
+{
+    [Toggle("Diagnostics")] public bool Diagnostics;
+    [Toggle("Profiling")] public bool Profiling;
+}
 
 [BepInPlugin(PluginInfo.PLUGIN_GUID, PluginInfo.PLUGIN_NAME, PluginInfo.PLUGIN_VERSION)]
 [BepInDependency("com.snmodding.nautilus")]
 public class Plugin : BaseUnityPlugin
 {
+    private static TelemetryOptions telemetry;
+    internal static bool DiagnosticsEnabled => telemetry?.Diagnostics == true;
+    internal static long ProfileStart() => telemetry?.Profiling == true ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+    internal static void ProfileEnd(string operation, long started)
+    {
+        if (started == 0 || telemetry?.Profiling != true) return;
+        double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000d / System.Diagnostics.Stopwatch.Frequency;
+        LogCustom($"[Profiling] {operation}: {ms:F3} ms");
+    }
+
     // Custom logger instance for the plugin
     private static readonly string LogFilePath = Path.Combine(Paths.PluginPath, "IF_Teleporter/IF_Teleporter.log");
     private static readonly string ErrorLogFilePath = Path.Combine(Paths.PluginPath, "IF_Teleporter/IF_Errors.log");
@@ -24,7 +44,7 @@ public class Plugin : BaseUnityPlugin
 
     public static void LogDebug(string message)
     {
-        LogCustom(message,LogLevel.Debug);
+        if (DiagnosticsEnabled) LogCustom(message,LogLevel.Debug);
         //Logger?.LogDebug(message);
     }
     public static void LogFatal(string message)
@@ -50,7 +70,7 @@ public class Plugin : BaseUnityPlugin
     
     private void Awake()
     {
-        //PluginConfig config = OptionsPanelHandler.RegisterModOptions<PluginConfig>();
+        telemetry = OptionsPanelHandler.RegisterModOptions<TelemetryOptions>();
 
         // Set up custom log file
         Directory.CreateDirectory(Path.GetDirectoryName(LogFilePath));
