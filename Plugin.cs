@@ -1,9 +1,7 @@
 using BepInEx;
 using BepInEx.Logging;
 using HarmonyLib;
-using System.IO;
 using System.Reflection;
-using System.Linq;
 using IF_Teleporter.Buildables;
 using Nautilus.Handlers;
 using Nautilus.Json;
@@ -32,11 +30,6 @@ public class Plugin : BaseUnityPlugin
         LogCustom($"[Profiling] {operation}: {ms:F3} ms");
     }
 
-    // Custom logger instance for the plugin
-    private static readonly string LogFilePath = Path.Combine(Paths.PluginPath, "IF_Teleporter/IF_Teleporter.log");
-    private static readonly string ErrorLogFilePath = Path.Combine(Paths.PluginPath, "IF_Teleporter/IF_Errors.log");
-    private static StreamWriter _logFileWriter;
-    private static StreamWriter _logFileWriter_Errors;
     private new static ManualLogSource Logger { get; set; }
 
     // Assembly reference for Harmony
@@ -59,7 +52,7 @@ public class Plugin : BaseUnityPlugin
     }
     public static void LogInfo(string message)
     {
-        LogCustom(message,LogLevel.Info);
+        if (DiagnosticsEnabled) LogCustom(message,LogLevel.Info);
         //Logger?.LogInfo(message);
     }
 
@@ -72,15 +65,7 @@ public class Plugin : BaseUnityPlugin
     {
         telemetry = OptionsPanelHandler.RegisterModOptions<TelemetryOptions>();
 
-        // Set up custom log file
-        Directory.CreateDirectory(Path.GetDirectoryName(LogFilePath));
-        _logFileWriter = new StreamWriter(LogFilePath, append: true) { AutoFlush = true };
-        _logFileWriter_Errors = new StreamWriter(ErrorLogFilePath, append: true) { AutoFlush = true };
-        
-        // Suppress default logger output by redirecting logs exclusively to the custom log file
-        Logger = new ManualLogSource("IF_Teleporter");
-        Logger.LogEvent += HandleLogEvent;
-        BepInEx.Logging.Logger.Sources.Add(Logger);
+        Logger = base.Logger;
 
         // Register prefabs or custom objects
         InitializePrefabs();
@@ -92,53 +77,15 @@ public class Plugin : BaseUnityPlugin
         LogCustom($"Plugin {PluginInfo.PLUGIN_GUID} v{PluginInfo.PLUGIN_VERSION} has been loaded!");
     }
 
-    private void OnDestroy()
-    {
-        // Remove the custom logger to avoid memory leaks
-        var customLogger = BepInEx.Logging.Logger.Sources.FirstOrDefault(logger => logger.SourceName == "IF_Teleporter");
-        if (customLogger != null)
-        {
-            customLogger.LogEvent -= HandleLogEvent;
-            BepInEx.Logging.Logger.Sources.Remove(customLogger);
-        }
-
-        // Close the custom log file
-        _logFileWriter?.Dispose();
-        _logFileWriter_Errors?.Dispose();
-    }
-
-    private void HandleLogEvent(object sender, LogEventArgs e)
-    {
-        if (e.Level == LogLevel.Error || e.Level == LogLevel.Fatal)
-        {
-            if (_logFileWriter_Errors != null)
-            {
-                _logFileWriter_Errors.WriteLine($"[{e.Level}] {e.Source}: {e.Data}");
-            }
-        }
-        else
-        {
-            if (_logFileWriter != null)
-            {
-                _logFileWriter.WriteLine($"[{e.Level}] {e.Source}: {e.Data}");
-            }
-        }
-    }
-
     private static void WriteError(string message, LogLevel level = LogLevel.Error)
-    {
-        if (_logFileWriter_Errors != null)
-        {
-            _logFileWriter_Errors.WriteLine($"[{level}] {message}");
-        }
-    }
-    
+        => Logger?.Log(level, message);
+
     private static void LogCustom(string message, LogLevel level = LogLevel.Info)
     {
-        if (_logFileWriter != null)
-        {
-            _logFileWriter.WriteLine($"[{level}] {message}");
-        }
+        // Use the normal BepInEx sink. Do not open/flush duplicate files.
+        if ((level == LogLevel.Info || level == LogLevel.Debug || level == LogLevel.Message) &&
+            !DiagnosticsEnabled && telemetry?.Profiling != true) return;
+        Logger?.Log(level, message);
     }
 
     private void InitializePrefabs()
